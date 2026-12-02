@@ -4,6 +4,8 @@ import com.ingsis.language.languages.ExecutionAbortedException
 import com.ingsis.language.languages.ExecutionIO
 import com.ingsis.language.languages.LanguageRegistry
 import com.ingsis.language.languages.UnsupportedLanguageException
+import com.ingsis.language.observability.REQUEST_ID
+import com.ingsis.language.observability.RequestIdHandshakeInterceptor
 import com.ingsis.language.observability.withLogContext
 import com.ingsis.language.validation.CodeError
 import org.slf4j.LoggerFactory
@@ -160,12 +162,13 @@ class ExecutionHandler(
         execution.running =
             executor.submit {
                 withLogContext(
+                    REQUEST_ID to execution.session.attributes[REQUEST_ID],
                     "executionId" to execution.session.id,
                     "language" to language,
                     "version" to version,
                     "interactive" to request.interactive,
                 ) {
-                    log.debug("Empieza una ejecución")
+                    log.info("Empieza una ejecución")
                     val started = System.nanoTime()
                     val done =
                         try {
@@ -246,6 +249,6 @@ class ExecutionSocketConfig(
     private val handler: ExecutionHandler,
 ) : WebSocketConfigurer {
     override fun registerWebSocketHandlers(registry: WebSocketHandlerRegistry) {
-        registry.addHandler(handler, "/execution")
+        registry.addHandler(handler, "/execution").addInterceptors(RequestIdHandshakeInterceptor())
     }
 }

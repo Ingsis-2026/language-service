@@ -35,10 +35,8 @@ class LintController(
         @Valid @RequestBody request: LintRequest,
     ): ValidationResult {
         val errors = registry.runnerFor(request.language, request.version).lint(request.code, request.version, request.rules)
-        if (errors.isNotEmpty()) {
-            withLogContext("language" to request.language, "version" to request.version, "errors" to errors.size) {
-                log.debug("El código no cumple las reglas de lint")
-            }
+        withLogContext("language" to request.language, "version" to request.version, "errors" to errors.size) {
+            log.info(if (errors.isEmpty()) "El código cumple las reglas de lint" else "El código no cumple las reglas de lint")
         }
         return ValidationResult(valid = errors.isEmpty(), errors = errors)
     }
