@@ -42,7 +42,7 @@ class ValidationController(
     ): ValidationResult {
         val errors = registry.runnerFor(request.language, request.version).validate(request.code, request.version)
         withLogContext("language" to request.language, "version" to request.version, "errors" to errors.size) {
-            log.info(if (errors.isEmpty()) "El código es válido" else "El código no es válido")
+            if (errors.isEmpty()) log.info("El código es válido") else log.info("El código no es válido ({} errores)", errors.size)
         }
         return ValidationResult(valid = errors.isEmpty(), errors = errors)
     }

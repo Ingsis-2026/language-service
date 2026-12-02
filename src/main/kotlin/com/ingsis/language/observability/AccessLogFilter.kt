@@ -11,12 +11,13 @@ import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 
 /**
- * Una línea en el log por cada pedido que atiende el servicio: método, ruta, status y cuánto tardó. Con el
- * `requestId` en el MDC, es lo que permite seguir un pedido por todos los servicios: buscando su id aparece una
- * línea en nginx, una en snippet-service y una en cada servicio interno por el que pasó, aunque haya salido bien.
+ * Dos líneas en el log por cada pedido que atiende el servicio: una cuando llega (`→ Llega POST /validate:
+ * validar un código`) y otra cuando responde (`← Responde 200 (10 ms)`, con el método y la ruta en el MDC). Todo lo que el
+ * servicio loguea mientras lo atiende queda entre las dos, así que se lee de arriba a abajo en el orden en que pasó.
+ * Con el `requestId` en el MDC, buscando el id de un pedido se ve cómo pasó por todos los servicios.
  *
- * INFO para todo lo que se respondió, incluidos los 4xx (un lenguaje o una versión que no existen), y
- * WARN para los 5xx. Si el pedido termina con una excepción que nadie atrapó, se loguea como 500.
+ * La de la respuesta va en INFO, incluidos los 4xx (un lenguaje o una versión que no existen), y en WARN
+ * si es un 5xx. Si el pedido termina con una excepción que nadie atrapó, se loguea como 500.
  *
  * Corre justo después de [RequestIdFilter], antes que Spring Security: un pedido rechazado por el token también
  * queda en el log. El health check no: Swarm le pega cada 10 segundos.
@@ -31,6 +32,10 @@ class AccessLogFilter : OncePerRequestFilter() {
         response: HttpServletResponse,
         chain: FilterChain,
     ) {
+        val method = request.method
+        val path = request.requestURI + request.queryString?.let { "?$it" }.orEmpty()
+        val description = ROUTES.describe(method, request.requestURI)?.let { ": $it" }.orEmpty()
+        withLogContext("method" to method, "path" to path) { log.info("→ Llega {} {}{}", method, path, description) }
         val started = System.nanoTime()
         var failed = false
         try {
@@ -41,12 +46,11 @@ class AccessLogFilter : OncePerRequestFilter() {
         } finally {
             val status = if (failed) HttpServletResponse.SC_INTERNAL_SERVER_ERROR else response.status
             val durationMs = (System.nanoTime() - started) / 1_000_000
-            val path = request.requestURI + request.queryString?.let { "?$it" }.orEmpty()
-            withLogContext("method" to request.method, "path" to path, "status" to status, "durationMs" to durationMs) {
+            withLogContext("method" to method, "path" to path, "status" to status, "durationMs" to durationMs) {
                 if (status >= 500) {
-                    log.warn("{} {} -> {} ({} ms)", request.method, path, status, durationMs)
+                    log.warn("← Responde {} ({} ms)", status, durationMs)
                 } else {
-                    log.info("{} {} -> {} ({} ms)", request.method, path, status, durationMs)
+                    log.info("← Responde {} ({} ms)", status, durationMs)
                 }
             }
         }
