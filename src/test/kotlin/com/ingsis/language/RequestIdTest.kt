@@ -15,6 +15,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -44,7 +45,7 @@ class RequestIdTest(
 
     private fun CapturedOutput.logLine(message: String) = out.lines().single { it.endsWith(message) }
 
-    private fun CapturedOutput.accessLine(request: String) = out.lines().single { "$request (" in it }
+    private fun CapturedOutput.line(text: String) = out.lines().single { text in it }
 
     @Test
     fun `la respuesta lleva el id del pedido`() {
@@ -52,25 +53,30 @@ class RequestIdTest(
     }
 
     @Test
-    fun `cada pedido deja una linea con el metodo, la ruta, el status y el id del pedido`(output: CapturedOutput) {
+    fun `cada pedido deja una linea al llegar, con para que es, y otra al responder`(output: CapturedOutput) {
         post("/validate", "println(1);")
 
-        val line = output.accessLine("POST /validate -> 200")
-        listOf("requestId=abc-123", "method=POST", "status=200", "durationMs=").forEach { assertTrue(it in line, line) }
+        assertTrue("requestId=abc-123" in output.line("→ Llega POST /validate: validar un código"))
+        val response = output.line("← Responde 200 (")
+        listOf("requestId=abc-123", "method=POST", "path=/validate", "status=200", "durationMs=").forEach {
+            assertTrue(it in response, response)
+        }
+        val order = listOf("→ Llega POST", "El código es válido", "← Responde").map { output.out.indexOf(it) }
+        assertEquals(order.sorted(), order, "se loguean en el orden en que pasan")
     }
 
     @Test
     fun `un pedido rechazado por el token tambien queda en el log`(output: CapturedOutput) {
         post("/validate", "println(1);", authenticated = false)
 
-        assertTrue("requestId=abc-123" in output.accessLine("POST /validate -> 401"))
+        assertTrue("requestId=abc-123" in output.line("← Responde 401 ("))
     }
 
     @Test
     fun `el health check no se loguea`(output: CapturedOutput) {
         mockMvc.get("/actuator/health")
 
-        assertTrue(output.out.lines().none { "/actuator/health ->" in it })
+        assertTrue(output.out.lines().none { "/actuator/health" in it && ("→ Llega" in it || "← Responde" in it) })
     }
 
     @Test
@@ -85,7 +91,7 @@ class RequestIdTest(
     fun `un codigo invalido queda en el log con cuantos errores tiene, sin el codigo`(output: CapturedOutput) {
         post("/validate", "let x: number = ;")
 
-        val line = output.logLine("El código no es válido")
+        val line = output.logLine("El código no es válido (1 errores)")
         listOf("requestId=abc-123", "language=printscript", "version=1.1", "errors=1").forEach { assertTrue(it in line, line) }
         assertTrue("let x" !in output.out)
     }
@@ -113,7 +119,7 @@ class RequestIdTest(
         post("/validate", "println(1);").andExpect { status { isInternalServerError() } }
 
         assertTrue("requestId=abc-123" in output.logLine("Falló un pedido por un error inesperado"))
-        val line = output.accessLine("POST /validate -> 500")
+        val line = output.line("← Responde 500 (")
         assertTrue("WARN" in line, line)
     }
 }

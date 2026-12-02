@@ -15,14 +15,14 @@ import kotlin.test.assertTrue
 class AccessLogFilterTest {
     private val request = MockHttpServletRequest("GET", "/version").apply { queryString = "detalle=true" }
 
-    private fun CapturedOutput.accessLine() = out.lines().single { "GET /version?detalle=true -> " in it }
+    private fun CapturedOutput.accessLine() = out.lines().single { "← Responde " in it }
 
     @Test
     fun `un 5xx queda en WARN`(output: CapturedOutput) {
         AccessLogFilter().doFilter(request, MockHttpServletResponse()) { _, response -> (response as MockHttpServletResponse).status = 503 }
 
         val line = output.accessLine()
-        assertTrue("WARN" in line && "-> 503 (" in line, line)
+        assertTrue("WARN" in line && "Responde 503 (" in line, line)
     }
 
     @Test
@@ -32,6 +32,6 @@ class AccessLogFilterTest {
         }
 
         val line = output.accessLine()
-        assertTrue("WARN" in line && "-> 500 (" in line, line)
+        assertTrue("WARN" in line && "Responde 500 (" in line, line)
     }
 }
