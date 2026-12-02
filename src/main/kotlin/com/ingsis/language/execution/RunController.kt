@@ -43,7 +43,7 @@ class RunController(
             "inputs" to request.inputs.size,
             "outputs" to result.outputs.size,
             "failed" to (result.error != null),
-        ) { log.debug("Terminó una ejecución") }
+        ) { log.info("Se corrió el código con sus inputs") }
         return result
     }
 

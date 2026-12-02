@@ -62,7 +62,11 @@ class ExecutionSocketTest(
                             received.put(json.readTree("""{"type": "closed", "code": ${status.code}}"""))
                         }
                     },
-                    WebSocketHttpHeaders().apply { token?.let { setBearerAuth(it) } },
+                    WebSocketHttpHeaders().apply {
+                        token?.let { setBearerAuth(it) }
+                        // Como snippet-service: el id del pedido que abrió la ejecución.
+                        set("X-Request-Id", "abc-123")
+                    },
                     URI("ws://localhost:$port/execution"),
                 ).get(5, TimeUnit.SECONDS)
                 .also(sessions::add)
@@ -256,13 +260,17 @@ class ExecutionSocketTest(
 
     @Test
     @ExtendWith(OutputCaptureExtension::class)
-    fun `cada ejecucion queda en el log con su lenguaje, cuanto tardo y si fallo`(output: CapturedOutput) {
+    fun `cada ejecucion queda en el log con el id del pedido que la abrio, su lenguaje, cuanto tardo y si fallo`(output: CapturedOutput) {
         val connection = Connection()
         connection.start("println(\"uno\");")
 
         connection.next()
         assertEquals("done", connection.next().type())
+        val started = output.out.lines().single { it.endsWith("Empieza una ejecución") }
+        assertTrue("requestId=abc-123" in started, started)
         val line = output.out.lines().single { it.endsWith("Terminó una ejecución") }
-        listOf("language=printscript", "version=1.1", "failed=false", "durationMs=").forEach { assertTrue(it in line, line) }
+        listOf("requestId=abc-123", "language=printscript", "version=1.1", "failed=false", "durationMs=").forEach {
+            assertTrue(it in line, line)
+        }
     }
 }

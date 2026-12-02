@@ -41,10 +41,8 @@ class ValidationController(
         @Valid @RequestBody request: ValidationRequest,
     ): ValidationResult {
         val errors = registry.runnerFor(request.language, request.version).validate(request.code, request.version)
-        if (errors.isNotEmpty()) {
-            withLogContext("language" to request.language, "version" to request.version, "errors" to errors.size) {
-                log.debug("El código no es válido")
-            }
+        withLogContext("language" to request.language, "version" to request.version, "errors" to errors.size) {
+            log.info(if (errors.isEmpty()) "El código es válido" else "El código no es válido")
         }
         return ValidationResult(valid = errors.isEmpty(), errors = errors)
     }
